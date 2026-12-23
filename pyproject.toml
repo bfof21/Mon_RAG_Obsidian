@@ -1,0 +1,24 @@
+[project]
+name = "mon-rag-obsidian"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Bang", email = "bangaly.fofana@groupe-esigelec.org" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "faiss-cpu>=1.16.1",
+    "numpy>=2.5.5",
+    "ollama>=0.6.5",
+    "rank-bm25>=0.2.2",
+    "requests>=2.34.2",
+    "sentence-transformers>=6.3.0",
+]
+
+[project.scripts]
+mon-rag-obsidian = "mon_rag_obsidian:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
