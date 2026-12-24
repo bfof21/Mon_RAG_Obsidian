@@ -1,45 +1,54 @@
 import json
+import os
 import requests
+
 from retriever import rechercher
+
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+
+
+def filtrer_passages(
+    resultats: list[dict],
+    seuil_faiss: float = 0.81,
+    seuil_bm25: float = 4.0,
+    seuil_rrf_fort: float = 0.025,
+    seuil_rrf_min: float = 0.022,
+) -> list[dict]:
+    if not resultats:
+        return []
+
+    meilleur = resultats[0]
+
+    # 1. Garde-fou global : rejette le hors-sujet (ex. recette des crêpes)
+    if meilleur["score"] < seuil_faiss and meilleur["score_bm25"] < seuil_bm25:
+        return []
+
+    # 2. Filtrage selon la nature de la question
+    if meilleur["score_rrf"] >= seuil_rrf_fort:
+        # Accord hybride (FAISS + BM25) : on garde les chunks bien classés dans la fusion
+        return [r for r in resultats if r["score_rrf"] >= seuil_rrf_min]
+
+    # Question purement conceptuelle / reformulée : on fait confiance à FAISS
+    return [r for r in resultats if r["score"] >= seuil_faiss]
 
 
 def repondre_stream(
     question: str,
     k: int = 5,
     seuil_faiss: float = 0.81,
-    seuil_bm25: float = 3.0,
+    seuil_bm25: float = 4.0,
 ) -> None:
     resultats = rechercher(question, k=k)
+    passages = filtrer_passages(
+        resultats,
+        seuil_faiss=seuil_faiss,
+        seuil_bm25=seuil_bm25,
+    )
 
-    # 1. Filtre de confiance hybride sur le meilleur résultat
-    if not resultats:
+    if not passages:
         print("Je n'ai trouvé aucune information pertinente dans les notes.")
         return
-
-    meilleur = resultats[0]
-    meilleur = resultats[0]
-
-    # 1. Garde-fou global : rejette le hors-sujet (ex. recette des crêpes)
-    if not resultats or (meilleur["score"] < 0.81 and meilleur["score_bm25"] < 4.0):
-        print("Je n'ai trouvé aucune information pertinente dans les notes.")
-        return
-
-    # 2. Filtrage des passages selon la nature de la question
-    if meilleur["score_rrf"] >= 0.025:
-        # Accord hybride (FAISS + BM25) : on garde les chunks bien classés dans la fusion
-        passages = [
-            r for r in resultats
-            if r["score_rrf"] >= 0.022
-        ]
-    else:
-        # Question purement conceptuelle / reformulée : on fait confiance à FAISS
-        passages = [r for r in resultats if r["score"] >= 0.81]
-
-    # 2. On garde uniquement les passages au-dessus d'au moins un des deux seuils
-    passages = [
-        r for r in resultats
-        if r["score"] >= seuil_faiss or r["score_bm25"] >= seuil_bm25
-    ]
 
     # 3. Construction du contexte numéroté
     blocs = []
@@ -61,9 +70,9 @@ Contexte :
 Question : {question}
 Réponse :"""
 
-    url = "http://localhost:11434/api/generate"
+    url = f"{OLLAMA_URL.rstrip('/')}/api/generate"
     payload = {
-        "model": "qwen2.5:7b",
+        "model": OLLAMA_MODEL,
         "prompt": prompt,
         "stream": True,
     }
@@ -92,7 +101,6 @@ Réponse :"""
     )
 
     print(f"\n\nSources :\n{bloc_sources}")
-
 
 if __name__ == "__main__":
     print("RAG Obsidian hybride prêt ! Tape ta question (ou 'quit' pour quitter).\n")
